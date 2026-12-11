@@ -42,6 +42,7 @@ set(pthread_common_sources
 set(pthread_sources
 	simcompat.c
 	${pthread_common_sources}
+	pthread_workgroup.c
 	variants/pthread_cancelable_cancel.c
 )
 
