@@ -2667,6 +2667,7 @@ _pthread_workqueue_addthreads(int numthreads, pthread_priority_t priority)
 // WQ_FLAG_THREAD_COOPERATIVE and _pthread_wqthread_priority passes _PTHREAD_PRIORITY_COOPERATIVE_FLAG on to
 // libdispatch. simcompat.c used to request ordinary threads: they drained the plain root queue of that QoS, and
 // jobs on the cooperative queues (Task.detached, continuations resumed off the main actor) never ran.
+// Upstream's copy also returns ENOTSUP without __workq_newapi; this one, proven on the simulator, does not.
 __attribute__((visibility("default")))
 int
 _pthread_workqueue_add_cooperativethreads(int numthreads, pthread_priority_t priority)
@@ -2674,25 +2675,11 @@ _pthread_workqueue_add_cooperativethreads(int numthreads, pthread_priority_t pri
 	if (__libdispatch_workerfunction == NULL) {
 		return EPERM;
 	}
-	int res = __workq_kernreturn(0x30 /* WQOPS_QUEUE_REQTHREADS2 */, NULL, numthreads, (int)priority);
+	int res = __workq_kernreturn(WQOPS_QUEUE_REQTHREADS2, NULL, numthreads, (int)priority);
 	if (res == -1) {
 		res = errno;
 	}
 	return res;
-}
-
-int
-_pthread_workqueue_add_cooperativethreads(int numthreads, pthread_priority_t priority)
-{
-	if (__libdispatch_workerfunction == NULL) {
-		return EPERM;
-	}
-	if (!__workq_newapi) {
-		return ENOTSUP;
-	}
-
-	int result = __workq_kernreturn(WQOPS_QUEUE_REQTHREADS2, NULL, numthreads, (int)priority);
-	return result == -1 ? errno : result;
 }
 
 int
