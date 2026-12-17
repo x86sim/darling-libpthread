@@ -1611,6 +1611,14 @@ _pthread_exit(pthread_t self, void *exit_value)
 	// Clear per-thread semaphore cache
 	os_put_cached_semaphore(SEMAPHORE_NULL);
 
+#ifdef DARLING
+	// A joiner may free our TSD as soon as _pthread_terminate publishes
+	// the exit. Release libsystem_kernel's lane before that point.
+	if (_pthread_getspecific_direct(__PTK_DARLING_RPC_RING)) {
+		__bsdthread_ctl(BSDTHREAD_CTL_DARLING_RPC_RING_CLEANUP, 0, 0, 0);
+	}
+#endif
+
 	_pthread_terminate_invoke(self, exit_value);
 }
 
@@ -1984,6 +1992,11 @@ __pthread_init(const struct _libpthread_functions *pthread_funcs,
 	// this needs to be done early so that pthread_self() works in TSAN
 	_pthread_init_signature(thread);
 
+#ifdef DARLING
+	// Only enable lanes once libsystem_kernel can rely on our exit hook.
+	__bsdthread_ctl(BSDTHREAD_CTL_DARLING_RPC_RING_ENABLE, 0, 0, 0);
+#endif
+
 	//
 	// Get host information
 	//
@@ -2247,13 +2260,13 @@ _pthread_bsdthread_init(struct _pthread_registration_data *data)
 			(void*)data, (uintptr_t)sizeof(*data), data->dispatch_queue_offset);
 
 	if (rv > 0) {
+#ifndef DARLING
 		int required_features =
 				PTHREAD_FEATURE_FINEPRIO |
 				PTHREAD_FEATURE_BSDTHREADCTL |
 				PTHREAD_FEATURE_SETSELF |
 				PTHREAD_FEATURE_QOS_MAINTENANCE |
 				PTHREAD_FEATURE_QOS_DEFAULT;
-#ifdef DARLING
 		if ((rv & required_features) != required_features) {
 			PTHREAD_INTERNAL_CRASH(rv, "Missing required kernel support");
 		}
